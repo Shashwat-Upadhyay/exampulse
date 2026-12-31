@@ -1,0 +1,9 @@
+# Copy this file to api/.dev.vars for local development.
+# Never commit api/.dev.vars!
+MINDCASE_API_KEY=mk_live_replace_me
+UPSTASH_REDIS_REST_URL=https://replace.upstash.io
+UPSTASH_REDIS_REST_TOKEN=replace_me
+ALLOWED_ORIGIN=http://localhost:5173
+DAILY_SPEND_CAP_USD=0.205
+EMERGENCY_STOP=false
+ADMIN_REFRESH_TOKEN=replace_me_admin_token
