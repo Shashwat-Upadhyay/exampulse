@@ -1,8 +1,4 @@
-import type {
-  BriefResponse,
-  ExamId,
-  UsageDashboardResponse,
-} from "../types/brief";
+import type { BriefResponse, ExamId } from "../types/brief";
 
 const API_BASE_URL = (
   import.meta.env.VITE_API_BASE_URL || "http://localhost:8787"
@@ -30,11 +26,14 @@ async function parseErrorMessage(response: Response): Promise<string> {
   return `Request failed with status ${response.status}`;
 }
 
-export async function generateBrief(params: {
-  exam: ExamId;
-  subject: string;
-  window?: "24h" | "7d";
-}): Promise<BriefResponse> {
+export async function generateBrief(
+  params: {
+    exam: ExamId;
+    subject: string;
+    window?: "24h" | "7d";
+  },
+  signal?: AbortSignal
+): Promise<BriefResponse> {
   const res = await fetch(`${API_BASE_URL}/api/briefs/generate`, {
     method: "POST",
     headers: {
@@ -46,6 +45,7 @@ export async function generateBrief(params: {
       subject: params.subject,
       window: params.window ?? "24h",
     }),
+    signal,
   });
 
   if (!res.ok) {
@@ -55,8 +55,14 @@ export async function generateBrief(params: {
   return (await res.json()) as BriefResponse;
 }
 
-export async function fetchSharedBrief(id: string): Promise<BriefResponse> {
-  const res = await fetch(`${API_BASE_URL}/api/briefs/${encodeURIComponent(id)}`);
+export async function fetchSharedBrief(
+  id: string,
+  signal?: AbortSignal
+): Promise<BriefResponse> {
+  const res = await fetch(
+    `${API_BASE_URL}/api/briefs/${encodeURIComponent(id)}`,
+    { signal }
+  );
   if (!res.ok) {
     throw new Error(await parseErrorMessage(res));
   }
@@ -82,14 +88,6 @@ export async function submitFeedback(
   }
 }
 
-export async function fetchUsageDashboard(): Promise<UsageDashboardResponse> {
-  const res = await fetch(`${API_BASE_URL}/api/usage`);
-  if (!res.ok) {
-    throw new Error(await parseErrorMessage(res));
-  }
-  return (await res.json()) as UsageDashboardResponse;
-}
-
 export interface SavedBriefSummary {
   brief_id: string;
   exam: string;
@@ -102,7 +100,9 @@ export async function fetchSavedBriefs(): Promise<SavedBriefSummary[]> {
   const res = await fetch(`${API_BASE_URL}/api/saved`, {
     headers: { "X-Session-Id": getAnonymousSessionId() },
   });
-  if (!res.ok) return [];
+  if (!res.ok) {
+    throw new Error(await parseErrorMessage(res));
+  }
   const data = (await res.json()) as { items?: SavedBriefSummary[] };
   return data.items ?? [];
 }
@@ -122,10 +122,16 @@ export async function saveBrief(briefId: string): Promise<void> {
 }
 
 export async function removeSavedBrief(briefId: string): Promise<void> {
-  await fetch(`${API_BASE_URL}/api/saved/${encodeURIComponent(briefId)}`, {
-    method: "DELETE",
-    headers: { "X-Session-Id": getAnonymousSessionId() },
-  });
+  const res = await fetch(
+    `${API_BASE_URL}/api/saved/${encodeURIComponent(briefId)}`,
+    {
+      method: "DELETE",
+      headers: { "X-Session-Id": getAnonymousSessionId() },
+    }
+  );
+  if (!res.ok) {
+    throw new Error(await parseErrorMessage(res));
+  }
 }
 
 export async function recordStudyProgress(
@@ -133,7 +139,7 @@ export async function recordStudyProgress(
   quizScore: number,
   quizTotal: number
 ): Promise<void> {
-  await fetch(`${API_BASE_URL}/api/progress`, {
+  const res = await fetch(`${API_BASE_URL}/api/progress`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -145,4 +151,7 @@ export async function recordStudyProgress(
       quiz_total: quizTotal,
     }),
   });
+  if (!res.ok) {
+    throw new Error(await parseErrorMessage(res));
+  }
 }

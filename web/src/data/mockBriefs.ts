@@ -24,7 +24,7 @@ export function buildDemoBrief(exam: ExamId, subject: string): BriefResponse {
         subject,
         syllabus_tags: [examName, subject],
         prelims_facts: [
-          "In Live Mode, every factual item is grounded in Mindcase Web Search and selective Web Extract results.",
+          "In Live mode, every factual item is grounded in verified source search and selective article extraction.",
           "Publication dates are preserved verbatim or marked as not provided.",
         ],
         mains_angle: `Evaluate the institutional impact of recent ${subject} developments for ${examName}.`,
@@ -41,7 +41,7 @@ export function buildDemoBrief(exam: ExamId, subject: string): BriefResponse {
       {
         id: "demo-q-1",
         question_type: "prelims_mcq",
-        question_text: `Sample Practice Check (${examName} — ${subject}): How does ExamPulse handle missing publication dates in live Mindcase results?`,
+        question_text: `Sample Practice Check (${examName} — ${subject}): How does ExamPulse handle missing publication dates in live source results?`,
         options: [
           "Labels them explicitly as 'Publication date not provided'",
           "Replaces them with today's date",

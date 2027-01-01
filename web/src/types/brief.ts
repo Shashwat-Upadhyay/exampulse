@@ -73,38 +73,6 @@ export interface BriefResponse {
   videos?: YouTubeResource[];
 }
 
-export interface UsageDashboardResponse {
-  budget: {
-    date: string;
-    searchResultsUsed: number;
-    searchResultsCap: number;
-    extractedPagesUsed: number;
-    extractedPagesCap: number;
-    youtubeVideosUsed: number;
-    youtubeVideosCap: number;
-    estimatedSpendUsd: number;
-    dailyCapUsd: number;
-    emergencyStop: boolean;
-    budgetExhausted: boolean;
-  };
-  todayJob: {
-    id: string;
-    status: string;
-    completed_at: string | null;
-  } | null;
-  recentLogs: Array<{
-    id: string;
-    endpoint: string;
-    search_query: string | null;
-    results_returned: number;
-    pages_extracted: number;
-    videos_returned: number;
-    estimated_charge_usd: number;
-    success: number;
-    created_at: string;
-  }>;
-}
-
 export const EXAMS: ExamOption[] = [
   {
     id: "UPSC",
@@ -134,16 +102,17 @@ export const EXAMS: ExamOption[] = [
     ],
   },
   {
-    id: "CA",
-    name: "CA (ICAI)",
-    subtitle: "Tax, Audit & Corporate Law",
+    id: "SSC",
+    name: "SSC",
+    subtitle: "CGL / CHSL GK",
     subjects: [
-      "ICAI announcements",
-      "GST",
-      "Income Tax",
-      "Accounting Standards",
-      "Auditing",
-      "Corporate Laws",
+      "General Awareness",
+      "Government Schemes",
+      "Science",
+      "History",
+      "Geography",
+      "Important Appointments",
+      "Recruitment Notifications",
     ],
   },
   {
@@ -159,57 +128,26 @@ export const EXAMS: ExamOption[] = [
       "Government Financial Schemes",
     ],
   },
-  {
-    id: "NABARD",
-    name: "NABARD",
-    subtitle: "ARD & Rural Dev",
-    subjects: [
-      "Agriculture",
-      "Rural Development",
-      "Agricultural Finance",
-      "Rural Schemes",
-      "Food Security",
-      "Cooperative Banking",
-    ],
-  },
-  {
-    id: "RBI",
-    name: "RBI Grade A/B",
-    subtitle: "ESI, Finance & Mgmt",
-    subjects: [
-      "RBI Notifications",
-      "Monetary Policy",
-      "Financial Stability",
-      "Banking Regulations",
-      "Indian Economy",
-      "Financial Markets",
-    ],
-  },
-  {
-    id: "CDS",
-    name: "CDS",
-    subtitle: "Defence & GS",
-    subjects: [
-      "Defence",
-      "Military Exercises",
-      "International Relations",
-      "Indian History",
-      "Geography",
-      "General Awareness",
-    ],
-  },
-  {
-    id: "SSC",
-    name: "SSC",
-    subtitle: "CGL / CHSL GK",
-    subjects: [
-      "General Awareness",
-      "Government Schemes",
-      "Science",
-      "History",
-      "Geography",
-      "Important Appointments",
-      "Recruitment Notifications",
-    ],
-  },
 ];
+
+export function getExamSectionLabels(exam: ExamId): {
+  factsHeading: string;
+  analyticalHeading: string;
+} {
+  if (exam === "UPSC" || exam === "MPSC") {
+    return {
+      factsHeading: "Prelims Key Facts",
+      analyticalHeading: "Mains & Analytical Angle",
+    };
+  }
+  if (exam === "Banking" || exam === "NABARD" || exam === "RBI") {
+    return {
+      factsHeading: "Key Exam Facts",
+      analyticalHeading: "Descriptive & Analytical Angle",
+    };
+  }
+  return {
+    factsHeading: "Key Exam Facts",
+    analyticalHeading: "Exam & Analytical Angle",
+  };
+}

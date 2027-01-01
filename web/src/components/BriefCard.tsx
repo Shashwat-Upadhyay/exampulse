@@ -1,6 +1,27 @@
+import { useState } from "react";
 import { Calendar, CheckCircle, ExternalLink, Globe, Tag } from "lucide-react";
-import { decodeHtmlEntities } from "../lib/html";
-import type { BriefItem } from "../types/brief";
+import {
+  decodeHtmlEntities,
+  formatDisplayDate,
+  isSafeHttpUrl,
+} from "../lib/html";
+import { getExamSectionLabels, type BriefItem } from "../types/brief";
+
+const TEMPLATE_ANALYSIS_PATTERNS = [
+  /^.+?\(.+?\):\s*Relevant to .+\.$/i,
+  /^Relevant to .+ syllabus preparation and current affairs linkage\.$/i,
+];
+
+const TEMPLATE_ANGLE_PATTERNS = [
+  /^Analyze the policy, regulatory, or institutional implications of this development for .+\.$/i,
+  /^Evaluate the institutional impact of recent .+ developments for .+\.$/i,
+];
+
+function isTemplateText(text: string, patterns: RegExp[]): boolean {
+  const trimmed = text.trim();
+  if (!trimmed) return true;
+  return patterns.some((p) => p.test(trimmed));
+}
 
 interface BriefCardProps {
   item: BriefItem;
@@ -15,74 +36,108 @@ export function BriefCard({
   isDemo = false,
   onSourceClick,
 }: BriefCardProps) {
+  const [expanded, setExpanded] = useState(false);
+
   const isMissingDate =
     !item.published_at || item.published_at === "date not provided";
 
   const headline = decodeHtmlEntities(item.headline);
   const whatHappened = decodeHtmlEntities(item.what_happened);
+  const rawWhyItMatters = decodeHtmlEntities(item.why_it_matters);
+  const rawMainsAngle = decodeHtmlEntities(item.mains_angle);
+  const whyItMatters = isTemplateText(rawWhyItMatters, TEMPLATE_ANALYSIS_PATTERNS)
+    ? ""
+    : rawWhyItMatters;
+  const mainsAngle = isTemplateText(rawMainsAngle, TEMPLATE_ANGLE_PATTERNS)
+    ? ""
+    : rawMainsAngle;
   const sourceTitle = decodeHtmlEntities(item.source_title);
   const isExtracted = item.verification_status === "extracted_verified";
+  const hasSafeUrl = isSafeHttpUrl(item.source_url);
+  const labels = getExamSectionLabels(item.exam);
+  const canExpand = whatHappened.length > 220;
 
   return (
-    <article className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm transition-shadow hover:shadow-md">
-      <div className="mb-3 flex flex-wrap items-center gap-2 text-xs">
-        <span className="rounded-md bg-slate-900 px-2 py-0.5 font-semibold text-white">
+    <article className="border border-[var(--ep-border)] bg-[var(--ep-box)] p-6">
+      <div className="mb-3 flex flex-wrap items-center gap-2 font-mono text-[13px] font-medium">
+        <span className="bg-[var(--ep-text)] px-2 py-0.5 tabular-nums text-[var(--ep-bg)]">
           #{index + 1}
         </span>
-        <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 font-medium text-slate-700">
-          <Globe className="h-3.5 w-3.5 text-slate-500" aria-hidden="true" />
+        <span className="inline-flex items-center gap-1 border border-[var(--ep-border)] bg-[var(--ep-bg)] px-2 py-0.5 text-[var(--ep-text)]">
+          <Globe className="h-3.5 w-3.5 text-[var(--ep-muted)]" aria-hidden="true" />
           {item.publisher || item.source_domain}
         </span>
         <span
-          className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-medium ${
+          className={`inline-flex items-center gap-1 border px-2 py-0.5 tabular-nums ${
             isMissingDate
-              ? "bg-amber-50 text-amber-800 ring-1 ring-amber-200"
-              : "bg-teal-50 text-teal-800 ring-1 ring-teal-200"
+              ? "border-[var(--ep-warn)] bg-[var(--ep-warn-tint)] text-[var(--ep-warn)]"
+              : "border-[var(--ep-accent)] bg-[var(--ep-tint)] text-[var(--ep-accent)]"
           }`}
         >
           <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
-          {isMissingDate ? "Publication date not provided" : item.published_at}
+          {isMissingDate
+            ? "Publication date not provided"
+            : formatDisplayDate(item.published_at)}
         </span>
         {!isDemo && (
           <span
-            className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-medium ${
+            title={
               isExtracted
-                ? "bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200"
-                : "bg-slate-50 text-slate-600 ring-1 ring-slate-200"
+                ? "Full article text was retrieved from the source"
+                : "Based on the source snippet; open the link for the full article"
+            }
+            className={`inline-flex items-center gap-1 border px-2 py-0.5 font-medium ${
+              isExtracted
+                ? "border-[var(--ep-ok)] bg-[var(--ep-ok-tint)] text-[var(--ep-ok)]"
+                : "border-[var(--ep-border)] bg-[var(--ep-bg)] text-[var(--ep-muted)]"
             }`}
           >
             <CheckCircle className="h-3 w-3" aria-hidden="true" />
-            {isExtracted ? "Extracted Article" : "Search Excerpt"}
+            {isExtracted ? "Full article verified" : "Source snippet only"}
           </span>
         )}
       </div>
 
-      <h3 className="text-lg font-semibold leading-snug text-slate-900">
+      <h3 className="max-w-[55ch] text-[18px] font-semibold leading-snug tracking-tight text-[var(--ep-text)]">
         {headline}
       </h3>
 
-      <div className="mt-4 space-y-3 text-sm leading-relaxed text-slate-700">
-        <div className="rounded-lg border border-slate-100 bg-slate-50/70 p-3">
-          <span className="block text-xs font-semibold uppercase tracking-wide text-slate-500">
+      <div className="mt-4 w-full space-y-3 text-base font-normal leading-[1.6] text-[var(--ep-text)]">
+        <div className="w-full border border-[var(--ep-border)] bg-[var(--ep-bg)] p-3">
+          <span className="block text-xs font-semibold uppercase tracking-wide text-[var(--ep-muted)]">
             Source Report — What happened
           </span>
-          <p className="mt-1 text-slate-800">{whatHappened}</p>
+          <p className={expanded ? "mt-1" : "mt-1 line-clamp-4"}>
+            {whatHappened}
+          </p>
+          {canExpand && (
+            <button
+              type="button"
+              onClick={() => setExpanded((prev) => !prev)}
+              aria-expanded={expanded}
+              className="mt-1.5 inline-flex min-h-[36px] items-center text-xs font-semibold text-[var(--ep-accent)] underline underline-offset-4 hover:opacity-80"
+            >
+              {expanded ? "Show less" : "Read more"}
+            </button>
+          )}
         </div>
 
-        <div>
-          <span className="font-semibold text-slate-900">
-            ExamPulse Analysis ({item.exam}):{" "}
-          </span>
-          <span>{item.why_it_matters}</span>
-        </div>
+        {whyItMatters && (
+          <div>
+            <span className="font-semibold">
+              ExamPulse Analysis ({item.exam}):{" "}
+            </span>
+            <span className="text-[var(--ep-muted)]">{whyItMatters}</span>
+          </div>
+        )}
       </div>
 
       {item.prelims_facts.length > 0 && (
-        <div className="mt-4 rounded-lg bg-slate-50 p-3.5">
-          <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-600">
-            Key Exam Facts
+        <div className="mt-4 w-full border border-[var(--ep-border)] bg-[var(--ep-bg)] p-3.5">
+          <h4 className="text-xs font-semibold uppercase tracking-wide text-[var(--ep-muted)]">
+            {labels.factsHeading}
           </h4>
-          <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-slate-700">
+          <ul className="mt-2 list-disc space-y-1.5 pl-5 text-base font-normal leading-[1.6] text-[var(--ep-text)]">
             {item.prelims_facts.map((fact, idx) => (
               <li key={idx}>{decodeHtmlEntities(fact)}</li>
             ))}
@@ -90,21 +145,23 @@ export function BriefCard({
         </div>
       )}
 
-      {item.mains_angle && (
-        <div className="mt-3 rounded-lg border border-teal-100 bg-teal-50/50 p-3.5">
-          <h4 className="text-xs font-semibold uppercase tracking-wide text-teal-800">
-            Mains / Practice Angle
+      {mainsAngle && (
+        <div className="mt-3 w-full border border-[var(--ep-accent)] bg-[var(--ep-tint)] p-3.5">
+          <h4 className="text-xs font-semibold uppercase tracking-wide text-[var(--ep-accent)]">
+            {labels.analyticalHeading}
           </h4>
-          <p className="mt-1 text-sm text-slate-800">{item.mains_angle}</p>
+          <p className="mt-1 text-base font-normal leading-[1.6] text-[var(--ep-text)]">
+            {mainsAngle}
+          </p>
         </div>
       )}
 
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-3">
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--ep-border)] pt-3">
         <div className="flex flex-wrap gap-1.5">
           {item.syllabus_tags.map((tag) => (
             <span
               key={tag}
-              className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-600"
+              className="inline-flex items-center gap-1 border border-[var(--ep-border)] bg-[var(--ep-bg)] px-2.5 py-0.5 text-xs font-medium text-[var(--ep-muted)]"
             >
               <Tag className="h-3 w-3" aria-hidden="true" />
               {tag}
@@ -113,20 +170,25 @@ export function BriefCard({
         </div>
 
         {isDemo ? (
-          <span className="text-xs font-medium text-amber-800">
+          <span className="font-mono text-[13px] font-medium text-[var(--ep-warn)]">
             {sourceTitle} (sample placeholder)
           </span>
-        ) : (
+        ) : hasSafeUrl ? (
           <a
             href={item.source_url}
             target="_blank"
             rel="noopener noreferrer"
             onClick={() => onSourceClick?.(item.source_url)}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-teal-700 hover:text-teal-900 hover:underline"
+            className="inline-flex min-h-[44px] items-center gap-1.5 font-mono text-[13px] font-medium text-[var(--ep-accent)] underline underline-offset-4 hover:opacity-80"
           >
-            <span>{sourceTitle || "Read primary source"}</span>
+            <span>Read source</span>
+            <span className="sr-only"> (opens in a new tab)</span>
             <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
           </a>
+        ) : (
+          <span className="text-xs text-[var(--ep-muted)]">
+            {sourceTitle} (source URL unavailable)
+          </span>
         )}
       </div>
     </article>

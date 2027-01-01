@@ -1,52 +1,53 @@
-import { Activity, BookOpenCheck, ShieldCheck } from "lucide-react";
+import { Moon, Sun } from "lucide-react";
 
 interface HeaderProps {
-  isDemoMode: boolean;
-  onOpenUsage: () => void;
+  theme: "light" | "dark";
+  onToggleTheme: () => void;
+  onResetHome: () => void;
 }
 
-export function Header({ isDemoMode, onOpenUsage }: HeaderProps) {
+export function Header({ theme, onToggleTheme, onResetHome }: HeaderProps) {
   return (
-    <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
-      <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3 sm:px-6">
+    <header className="border-b border-[var(--ep-border)] bg-[var(--ep-bg)]">
+      <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3 sm:px-6 sm:py-4">
         <a
           href="/"
-          className="flex items-center gap-2.5 text-slate-900 no-underline"
+          onClick={(e) => {
+            e.preventDefault();
+            onResetHome();
+          }}
+          className="inline-flex min-h-[44px] items-center gap-2.5 text-xl font-bold tracking-tight text-[var(--ep-text)] no-underline sm:text-2xl"
         >
-          <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-teal-700 text-white shadow-sm">
-            <BookOpenCheck className="h-5 w-5" aria-hidden="true" />
-          </span>
-          <div>
-            <span className="block text-base font-bold tracking-tight">
-              ExamPulse
-            </span>
-            <span className="block text-xs text-slate-500">
-              Stop scrolling. Start preparing.
-            </span>
-          </div>
+          <img
+            src="/favicon.svg"
+            alt=""
+            aria-hidden="true"
+            className="h-7 w-7 shrink-0 sm:h-8 sm:w-8"
+          />
+          <span>ExamPulse</span>
         </a>
 
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={onOpenUsage}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-          >
-            <Activity className="h-3.5 w-3.5 text-teal-700" aria-hidden="true" />
-            <span className="hidden sm:inline">Usage &amp; Budget</span>
-          </button>
-
-          <span
-            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ${
-              isDemoMode
-                ? "bg-amber-50 text-amber-800 ring-1 ring-amber-200"
-                : "bg-teal-50 text-teal-800 ring-1 ring-teal-200"
-            }`}
-          >
-            <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-            {isDemoMode ? "Demo Preview" : "Live Mindcase Sources"}
-          </span>
-        </div>
+        <button
+          type="button"
+          onClick={onToggleTheme}
+          aria-pressed={theme === "dark"}
+          aria-label={
+            theme === "dark" ? "Switch to light mode" : "Switch to dark mode"
+          }
+          className="inline-flex min-h-[44px] shrink-0 items-center gap-2 whitespace-nowrap border border-[var(--ep-border)] bg-[var(--ep-box)] px-3 py-2 text-xs font-medium text-[var(--ep-text)] transition-colors hover:border-[var(--ep-accent)] sm:px-3.5 sm:text-sm"
+        >
+          {theme === "dark" ? (
+            <>
+              <Sun className="h-4 w-4 text-[var(--ep-accent)]" aria-hidden="true" />
+              <span>Light mode</span>
+            </>
+          ) : (
+            <>
+              <Moon className="h-4 w-4 text-[var(--ep-accent)]" aria-hidden="true" />
+              <span>Dark mode</span>
+            </>
+          )}
+        </button>
       </div>
     </header>
   );

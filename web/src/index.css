@@ -1,12 +1,281 @@
 @import "tailwindcss";
 
+@theme {
+  --font-sans: "IBM Plex Sans", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+}
+
+:root {
+  color-scheme: light;
+  --ep-bg: #fafafa;
+  --ep-box: #ffffff;
+  --ep-text: #18181b;
+  --ep-muted: #52525b;
+  --ep-border: #52525b;
+  --ep-accent: #0f766e;
+  --ep-accent-hover: #115e59;
+  --ep-accent-text: #ffffff;
+  --ep-stripe: rgba(24, 24, 27, 0.9);
+  --ep-tint: #ccfbf1;
+  --ep-warn: #b45309;
+  --ep-warn-tint: #fffbeb;
+  --ep-ok: #047857;
+  --ep-ok-tint: #a7f3d0;
+  --ep-err: #9f1239;
+  --ep-err-tint: #fecdd3;
+  --ep-body-tracking: 0em;
+}
+
+html.dark {
+  color-scheme: dark;
+  --ep-bg: #0b0b0c;
+  --ep-box: #141416;
+  --ep-text: #e8e8ea;
+  --ep-muted: #a1a1aa;
+  --ep-border: #71717a;
+  --ep-accent: #2dd4bf;
+  --ep-accent-hover: #5eead4;
+  --ep-accent-text: #0b0b0c;
+  --ep-stripe: rgba(232, 232, 234, 0.8);
+  --ep-tint: #102a27;
+  --ep-warn: #fbbf24;
+  --ep-warn-tint: #29200e;
+  --ep-ok: #34d399;
+  --ep-ok-tint: #0e2920;
+  --ep-err: #fb7185;
+  --ep-err-tint: #2c1219;
+  --ep-body-tracking: 0.006em;
+}
+
 @layer base {
-  html {
-    scroll-behavior: smooth;
+  @media (prefers-reduced-motion: no-preference) {
+    html {
+      scroll-behavior: smooth;
+    }
+  }
+
+  body {
+    background-color: var(--ep-bg);
+    color: var(--ep-text);
+    font-family: var(--font-sans);
+    letter-spacing: var(--ep-body-tracking);
+    font-kerning: normal;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    text-wrap: balance;
+  }
+
+  p,
+  li {
+    text-wrap: pretty;
+  }
+
+  a {
+    text-underline-offset: 0.2em;
   }
 
   :focus-visible {
-    outline: 2px solid #0f766e;
+    outline: 2px solid var(--ep-accent);
     outline-offset: 2px;
+  }
+
+  ::selection {
+    background-color: var(--ep-accent);
+    color: var(--ep-accent-text);
+  }
+}
+
+/* Never combine .striped-shadow-* with transform, opacity, or animations on the same element
+   (those properties create a stacking context that traps ::before above the box background).
+   Apply animation/transform to an outer .isolate wrapper instead. */
+.striped-shadow-lg {
+  position: relative;
+}
+
+.striped-shadow-lg::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translate(10px, 10px);
+  background-image: repeating-linear-gradient(
+    -45deg,
+    var(--ep-stripe),
+    var(--ep-stripe) 3px,
+    transparent 3px,
+    transparent 7px
+  );
+  border: 1.5px solid var(--ep-stripe);
+  z-index: -1;
+  pointer-events: none;
+}
+
+@media print {
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  header,
+  aside,
+  button {
+    display: none !important;
+  }
+
+  .striped-shadow-lg::before,
+  .striped-shadow-sm::before {
+    display: none !important;
+  }
+}
+
+@keyframes ep-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes ep-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.85);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.ep-reveal {
+  animation: ep-reveal 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.ep-pop {
+  animation: ep-pop 160ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ep-reveal,
+  .ep-pop {
+    animation-duration: 120ms;
+  }
+
+  @keyframes ep-reveal {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+
+  @keyframes ep-pop {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+}
+
+.striped-shadow-sm {
+  position: relative;
+}
+
+.striped-shadow-sm::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translate(5px, 5px);
+  background-image: repeating-linear-gradient(
+    -45deg,
+    var(--ep-stripe),
+    var(--ep-stripe) 2px,
+    transparent 2px,
+    transparent 5px
+  );
+  border: 1.5px solid var(--ep-stripe);
+  z-index: -1;
+  pointer-events: none;
+}
+
+@media print {
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  header,
+  aside,
+  button {
+    display: none !important;
+  }
+
+  .striped-shadow-lg::before,
+  .striped-shadow-sm::before {
+    display: none !important;
+  }
+}
+
+@keyframes ep-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes ep-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.85);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.ep-reveal {
+  animation: ep-reveal 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.ep-pop {
+  animation: ep-pop 160ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ep-reveal,
+  .ep-pop {
+    animation-duration: 120ms;
+  }
+
+  @keyframes ep-reveal {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+
+  @keyframes ep-pop {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
   }
 }
