@@ -1,6 +1,6 @@
 import { SCENARIO_B_BUDGET } from "../config/budget";
 import { EXAM_CONFIGS } from "../config/exams";
-import { decodeHtmlEntities } from "../lib/html";
+import { cleanSourceText } from "../lib/html";
 import type {
   DateWindow,
   ExamId,
@@ -199,12 +199,14 @@ export async function searchMindcaseWeb(params: {
 
     sources.push({
       id: crypto.randomUUID(),
-      title: decodeHtmlEntities(row.title?.trim() || "Untitled source"),
+      title: cleanSourceText(row.title?.trim() || "Untitled source", {
+        isTitle: true,
+      }),
       url: rawUrl,
       domain,
       publisher: domain,
       published_at: isValidPublishedDate(row.publishedDate),
-      excerpt: decodeHtmlEntities(row.excerpt?.trim() || ""),
+      excerpt: cleanSourceText(row.excerpt?.trim() || ""),
       extracted_json: null,
       fetched_at: row.fetchedAt?.trim() || nowIso,
       verification_status: "excerpt_only",
@@ -345,10 +347,13 @@ export async function searchMindcaseYouTube(params: {
       videos.push({
         id: crypto.randomUUID(),
         video_id: videoId,
-        title: decodeHtmlEntities(row.title?.trim() || "Educational Video"),
+        title: cleanSourceText(row.title?.trim() || "Educational Video", {
+          isTitle: true,
+        }),
         url: videoUrl,
-        channel_name: decodeHtmlEntities(
-          row.channelName?.trim() || "YouTube Channel"
+        channel_name: cleanSourceText(
+          row.channelName?.trim() || "YouTube Channel",
+          { isTitle: true }
         ),
         published_at: isValidPublishedDate(row.publishedAt),
         duration:

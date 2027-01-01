@@ -1,6 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SCENARIO_B_BUDGET } from "../src/config/budget";
-import { EXAM_CONFIGS, EXAM_LIST, getSubjectsForExam } from "../src/config/exams";
+import {
+  ACTIVE_EXAM_LIST,
+  EXAM_CONFIGS,
+  EXAM_LIST,
+  getSubjectsForExam,
+  isExamEnabled,
+} from "../src/config/exams";
 import { decodeHtmlEntities } from "../src/lib/html";
 import { buildDeterministicBrief } from "../src/services/briefBuilder";
 import {
@@ -27,8 +33,16 @@ afterEach(() => {
 });
 
 describe("Centralized 8-examination configuration", () => {
-  it("supports all 8 required examinations with subjects and domains", () => {
+  it("supports all 8 required examinations in config with 4 active at launch", () => {
     expect(EXAM_LIST).toHaveLength(8);
+    expect(ACTIVE_EXAM_LIST.map((e) => e.id).sort()).toEqual([
+      "Banking",
+      "MPSC",
+      "SSC",
+      "UPSC",
+    ]);
+    expect(isExamEnabled("UPSC")).toBe(true);
+    expect(isExamEnabled("CA")).toBe(false);
     for (const examId of EXAM_IDS) {
       const cfg = EXAM_CONFIGS[examId];
       expect(cfg).toBeDefined();
@@ -251,6 +265,35 @@ describe("Deterministic brief builder", () => {
     expect(brief.title).toContain("MPSC Rajyaseva");
     expect(brief.items[0].source_url).toBe("https://pib.gov.in/release-123");
     expect(brief.items[0].published_at).toBe("2026-12-30");
-    expect(brief.questions).toHaveLength(1);
+    expect(brief.questions).toEqual([]);
+  });
+
+  it("supports building deterministic briefs for all 8 configured exam categories", () => {
+    const sampleSource: NormalizedSource = {
+      id: "src-all",
+      title: "Union Budget & Regulatory Update",
+      url: "https://pib.gov.in/budget-update",
+      domain: "pib.gov.in",
+      publisher: "pib.gov.in",
+      published_at: "2026-12-30",
+      excerpt:
+        "The Ministry released updated fiscal and regulatory targets for the upcoming financial year.",
+      extracted_json: null,
+      fetched_at: "2026-12-31T05:00:00Z",
+      verification_status: "excerpt_only",
+    };
+
+    for (const examId of EXAM_IDS) {
+      const subject = EXAM_CONFIGS[examId].subjects[0];
+      const brief = buildDeterministicBrief({
+        exam: examId,
+        subject,
+        window: "24h",
+        sources: [sampleSource],
+      });
+      expect(brief.exam).toBe(examId);
+      expect(brief.title).toContain(EXAM_CONFIGS[examId].name);
+      expect(brief.items[0].syllabus_tags.length).toBeGreaterThan(0);
+    }
   });
 });
