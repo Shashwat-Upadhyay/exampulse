@@ -315,6 +315,7 @@ export default function App() {
     const controller = new AbortController();
     activeAbortRef.current = controller;
 
+    window.mindcase?.start?.();
     setLoading(true);
     resetActionStates();
     scrollResultsOnMobile();
@@ -325,6 +326,7 @@ export default function App() {
         controller.signal
       );
       setBrief(data);
+      window.mindcase?.finish?.();
       updateBriefQueryParam(data.id);
       focusResultsRegion();
     } catch (err) {
