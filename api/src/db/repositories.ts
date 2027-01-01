@@ -211,6 +211,15 @@ export async function upsertSharedSourceAndContent(
   const { source, clusterId, headline, whatHappened, extractedText, prelimsFacts, mappings } =
     params;
 
+  // Ensure sentinel parent brief exists so sources.brief_id FK is satisfied
+  await db
+    .prepare(
+      `INSERT OR IGNORE INTO briefs (id, exam, subject, date_window, title, summary_json, created_at, cache_key, is_public)
+       VALUES ('shared-ingestion', 'UPSC', 'Shared', '24h', 'Shared Ingestion Pool', '[]', ?1, 'shared-ingestion', 0)`
+    )
+    .bind(source.fetched_at)
+    .run();
+
   // Ensure source exists uniquely by URL
   await db
     .prepare(
@@ -307,8 +316,11 @@ export async function getPersonalizedContentForExam(
   db: D1Database,
   exam: ExamId,
   subject: string,
-  limit = 6
+  limit = 6,
+  sinceIso?: string
 ): Promise<BriefItem[]> {
+  const cutoff =
+    sinceIso ?? new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
   const rows = await db
     .prepare(
       `SELECT
@@ -320,11 +332,13 @@ export async function getPersonalizedContentForExam(
        FROM exam_content_mapping m
        JOIN content_items c ON c.id = m.content_item_id
        JOIN sources s ON s.id = c.source_id
-       WHERE m.exam_id = ?1 AND (m.subject = ?2 OR m.relevance_score >= 0.7)
+       WHERE m.exam_id = ?1
+         AND (m.subject = ?2 OR m.relevance_score >= 0.7)
+         AND c.retrieved_at >= ?4
        ORDER BY CASE WHEN m.subject = ?2 THEN 0 ELSE 1 END, m.relevance_score DESC, c.retrieved_at DESC
        LIMIT ?3`
     )
-    .bind(exam, subject, limit)
+    .bind(exam, subject, limit, cutoff)
     .all<{
       id: string;
       headline: string;
@@ -702,4 +716,113 @@ export async function insertStudyProgress(
       params.completedAt
     )
     .run();
+}
+
+export async function insertGeminiUsage(
+  db: D1Database,
+  params: {
+    id: string;
+    model: string;
+    purpose: string;
+    inputTokens: number;
+    outputTokens: number;
+    estimatedChargeUsd: number;
+    success: boolean;
+    errorMessage: string | null;
+    createdAt: string;
+  }
+): Promise<void> {
+  await db
+    .prepare(
+      `INSERT INTO gemini_usage (
+         id, model, purpose, input_tokens, output_tokens,
+         estimated_charge_usd, success, error_message, created_at
+       ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)`
+    )
+    .bind(
+      params.id,
+      params.model,
+      params.purpose,
+      params.inputTokens,
+      params.outputTokens,
+      params.estimatedChargeUsd,
+      params.success ? 1 : 0,
+      params.errorMessage,
+      params.createdAt
+    )
+    .run();
+}
+
+export async function getDailyGeminiUsageTotals(
+  db: D1Database,
+  utcDate: string
+): Promise<{
+  requestsUsed: number;
+  inputTokensUsed: number;
+  outputTokensUsed: number;
+  estimatedSpendUsd: number;
+}> {
+  const row = await db
+    .prepare(
+      `SELECT
+         COUNT(*) AS requests_used,
+         COALESCE(SUM(input_tokens), 0) AS input_tokens,
+         COALESCE(SUM(output_tokens), 0) AS output_tokens,
+         COALESCE(SUM(estimated_charge_usd), 0) AS spend_usd
+       FROM gemini_usage
+       WHERE substr(created_at, 1, 10) = ?1`
+    )
+    .bind(utcDate)
+    .first<{
+      requests_used: number | null;
+      input_tokens: number | null;
+      output_tokens: number | null;
+      spend_usd: number | null;
+    }>();
+
+  return {
+    requestsUsed: Number(row?.requests_used ?? 0),
+    inputTokensUsed: Number(row?.input_tokens ?? 0),
+    outputTokensUsed: Number(row?.output_tokens ?? 0),
+    estimatedSpendUsd: Number(Number(row?.spend_usd ?? 0).toFixed(6)),
+  };
+}
+
+export async function getRecentGeminiUsageLogs(
+  db: D1Database,
+  limit = 20
+): Promise<
+  Array<{
+    id: string;
+    model: string;
+    purpose: string;
+    input_tokens: number;
+    output_tokens: number;
+    estimated_charge_usd: number;
+    success: number;
+    error_message: string | null;
+    created_at: string;
+  }>
+> {
+  const rows = await db
+    .prepare(
+      `SELECT id, model, purpose, input_tokens, output_tokens, estimated_charge_usd, success, error_message, created_at
+       FROM gemini_usage
+       ORDER BY created_at DESC
+       LIMIT ?1`
+    )
+    .bind(limit)
+    .all<{
+      id: string;
+      model: string;
+      purpose: string;
+      input_tokens: number;
+      output_tokens: number;
+      estimated_charge_usd: number;
+      success: number;
+      error_message: string | null;
+      created_at: string;
+    }>();
+
+  return rows.results ?? [];
 }

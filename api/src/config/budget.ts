@@ -23,6 +23,18 @@ export const SCENARIO_B_BUDGET = {
   planned25DaySpendUsd: 5.125,
 } as const;
 
+/**
+ * Gemini API Free-Tier Daily Quota Configuration
+ * Keeps usage within free-tier request limits ($0 spend) with automatic deterministic fallback.
+ */
+export const GEMINI_BUDGET = {
+  defaultModel: "gemini-2.5-flash",
+  maxRequestsDaily: 25,
+  dailyCapUsd: 0,
+  inputPricePer1MTokensUsd: 0,
+  outputPricePer1MTokensUsd: 0,
+} as const;
+
 export interface DailyBudgetStatus {
   date: string;
   searchResultsUsed: number;
@@ -31,6 +43,18 @@ export interface DailyBudgetStatus {
   extractedPagesCap: number;
   youtubeVideosUsed: number;
   youtubeVideosCap: number;
+  estimatedSpendUsd: number;
+  dailyCapUsd: number;
+  emergencyStop: boolean;
+  budgetExhausted: boolean;
+}
+
+export interface GeminiBudgetStatus {
+  date: string;
+  requestsUsed: number;
+  requestsCap: number;
+  inputTokensUsed: number;
+  outputTokensUsed: number;
   estimatedSpendUsd: number;
   dailyCapUsd: number;
   emergencyStop: boolean;

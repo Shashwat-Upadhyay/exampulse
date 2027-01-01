@@ -1,14 +1,16 @@
-import { EXAM_LIST, getSubjectsForExam } from "./config/exams";
+import { ACTIVE_EXAM_LIST, getSubjectsForExam, isExamEnabled } from "./config/exams";
 import {
   getBriefById,
   getIngestionJobByDate,
   getLatestBriefByCacheKey,
   getLatestBriefForExamSubject,
   getPersonalizedContentForExam,
+  getRecentGeminiUsageLogs,
   getRecentMindcaseUsageLogs,
   getYouTubeResourcesForExam,
   insertBriefWithDetails,
   insertFeedback,
+  insertGeminiUsage,
   insertMindcaseUsage,
   insertStudyProgress,
   listSavedBriefsForSession,
@@ -21,8 +23,15 @@ import { createRedisHelper } from "./lib/redis";
 import {
   buildDeterministicBrief,
   buildQuestionsFromItems,
+  sanitizeBriefResponse,
 } from "./services/briefBuilder";
-import { getDailyBudgetStatus, remainingSearchAllowance } from "./services/budget";
+import {
+  getDailyBudgetStatus,
+  getDailyGeminiBudgetStatus,
+  remainingGeminiAllowance,
+  remainingSearchAllowance,
+} from "./services/budget";
+import { enrichSourceWithGemini, isGeminiConfigured } from "./services/gemini";
 import { runSharedIngestion } from "./services/ingestion";
 import {
   buildExamSearchQuery,
@@ -57,18 +66,28 @@ export default {
 
     try {
       if (request.method === "GET" && path === "/api/health") {
-        return await handleHealth(request, env);
+        return jsonResponse({ status: "ok" }, 200, request, env);
       }
 
       if (request.method === "GET" && path === "/api/exams") {
-        return jsonResponse({ exams: EXAM_LIST }, 200, request, env);
+        return jsonResponse({ exams: ACTIVE_EXAM_LIST }, 200, request, env);
+      }
+
+      if (request.method === "GET" && path === "/api/admin/health") {
+        const authErr = requireAdminAuth(request, env);
+        if (authErr) return authErr;
+        return await handleAdminHealth(request, env);
       }
 
       if (request.method === "GET" && path === "/api/usage") {
+        const authErr = requireAdminAuth(request, env);
+        if (authErr) return authErr;
         return await handleUsageDashboard(request, env);
       }
 
       if (request.method === "POST" && path === "/api/admin/ingest") {
+        const authErr = requireAdminAuth(request, env);
+        if (authErr) return authErr;
         return await handleManualIngest(request, env);
       }
 
@@ -82,7 +101,7 @@ export default {
         if (!brief) {
           return errorResponse("Brief not found", "not_found", 404, request, env);
         }
-        return jsonResponse(brief, 200, request, env);
+        return jsonResponse(sanitizeBriefResponse(brief), 200, request, env);
       }
 
       const feedbackMatch = path.match(
@@ -122,7 +141,13 @@ export default {
       return errorResponse("Route not found", "not_found", 404, request, env);
     } catch (err) {
       if (err instanceof MindcaseError) {
-        return errorResponse(err.message, err.code, err.status, request, env);
+        return errorResponse(
+          "Unable to retrieve live sources right now. Please try again shortly.",
+          "upstream_unavailable",
+          err.status,
+          request,
+          env
+        );
       }
       return errorResponse(
         "Internal server error",
@@ -144,7 +169,25 @@ export default {
   },
 };
 
-async function handleHealth(request: Request, env: Env): Promise<Response> {
+function requireAdminAuth(request: Request, env: Env): Response | null {
+  const expectedToken = env.ADMIN_REFRESH_TOKEN?.trim();
+  if (!expectedToken || expectedToken === "replace_me_admin_token") {
+    return errorResponse(
+      "Operator endpoint is not configured.",
+      "admin_not_configured",
+      503,
+      request,
+      env
+    );
+  }
+  const auth = request.headers.get("Authorization") ?? "";
+  if (auth !== `Bearer ${expectedToken}`) {
+    return errorResponse("Unauthorized", "unauthorized", 401, request, env);
+  }
+  return null;
+}
+
+async function handleAdminHealth(request: Request, env: Env): Promise<Response> {
   let d1Ok = false;
   try {
     await env.DB.prepare("SELECT 1").first();
@@ -167,6 +210,7 @@ async function handleHealth(request: Request, env: Env): Promise<Response> {
       d1: d1Ok,
       redis: redisOk,
       mindcaseConfigured,
+      geminiConfigured: isGeminiConfigured(env.GEMINI_API_KEY),
       timestamp: new Date().toISOString(),
     },
     200,
@@ -182,13 +226,17 @@ async function handleUsageDashboard(
   const utcDate = new Date().toISOString().slice(0, 10);
   const budget = await getDailyBudgetStatus(env.DB, env, utcDate);
   const recentLogs = await getRecentMindcaseUsageLogs(env.DB, 15);
+  const geminiBudget = await getDailyGeminiBudgetStatus(env.DB, env, utcDate);
+  const recentGeminiLogs = await getRecentGeminiUsageLogs(env.DB, 15);
   const todayJob = await getIngestionJobByDate(env.DB, utcDate);
 
   return jsonResponse(
     {
       budget,
+      geminiBudget,
       todayJob,
       recentLogs,
+      recentGeminiLogs,
     },
     200,
     request,
@@ -200,14 +248,6 @@ async function handleManualIngest(
   request: Request,
   env: Env
 ): Promise<Response> {
-  const expectedToken = env.ADMIN_REFRESH_TOKEN?.trim();
-  if (expectedToken) {
-    const auth = request.headers.get("Authorization") ?? "";
-    if (auth !== `Bearer ${expectedToken}`) {
-      return errorResponse("Unauthorized", "unauthorized", 401, request, env);
-    }
-  }
-
   const redis = createRedisHelper(env);
   const result = await runSharedIngestion(env, redis, { force: true });
   return jsonResponse(result, 200, request, env);
@@ -236,6 +276,15 @@ async function handleGenerateBrief(
   }
 
   const { exam, subject, window } = parsed.data;
+  if (!isExamEnabled(exam)) {
+    return errorResponse(
+      `Examination "${exam}" is not enabled yet.`,
+      "exam_not_enabled",
+      400,
+      request,
+      env
+    );
+  }
   const validSubjects = getSubjectsForExam(exam);
   if (!validSubjects.includes(subject)) {
     return errorResponse(
@@ -249,7 +298,7 @@ async function handleGenerateBrief(
 
   const utcDate = new Date().toISOString().slice(0, 10);
   const subjectSlug = subject.toLowerCase().replace(/[^a-z0-9]+/g, "-");
-  const cacheKey = `brief:${exam}:${subjectSlug}:${utcDate}`;
+  const cacheKey = `v2:brief:${exam}:${subjectSlug}:${window}:${utcDate}`;
   const redis = createRedisHelper(env);
 
   // 1. Rate limit per hashed IP/session
@@ -272,26 +321,36 @@ async function handleGenerateBrief(
   // 2. Check Redis cache first
   const cachedRedis = await redis.getJson<BriefResponse>(cacheKey);
   if (cachedRedis) {
-    return jsonResponse({ ...cachedRedis, cached: true }, 200, request, env);
+    return jsonResponse(
+      { ...sanitizeBriefResponse(cachedRedis), cached: true },
+      200,
+      request,
+      env
+    );
   }
 
   // 3. Check D1 cache for today's brief
   const cachedDb = await getLatestBriefByCacheKey(env.DB, cacheKey);
   if (cachedDb) {
-    await redis.setJson(cacheKey, cachedDb, BRIEF_CACHE_TTL_SECONDS);
-    return jsonResponse({ ...cachedDb, cached: true }, 200, request, env);
+    const cleanCachedDb = sanitizeBriefResponse(cachedDb);
+    await redis.setJson(cacheKey, cleanCachedDb, BRIEF_CACHE_TTL_SECONDS);
+    return jsonResponse({ ...cleanCachedDb, cached: true }, 200, request, env);
   }
 
   // 4. Check shared ingested content in D1 (zero extra Mindcase cost!)
+  const windowMs =
+    window === "7d" ? 7 * 24 * 60 * 60 * 1000 : 24 * 60 * 60 * 1000;
+  const sinceIso = new Date(Date.now() - windowMs).toISOString();
   const sharedItems = await getPersonalizedContentForExam(
     env.DB,
     exam,
     subject,
-    5
+    5,
+    sinceIso
   );
   if (sharedItems.length > 0) {
     const videos = await getYouTubeResourcesForExam(env.DB, exam, 4);
-    const brief: BriefResponse = {
+    const brief = sanitizeBriefResponse({
       id: crypto.randomUUID(),
       exam,
       subject,
@@ -301,9 +360,9 @@ async function handleGenerateBrief(
       cached: false,
       retrieved_at: new Date().toISOString(),
       items: sharedItems,
-      questions: buildQuestionsFromItems(exam, subject, sharedItems),
+      questions: [],
       videos,
-    };
+    });
 
     await insertBriefWithDetails(env.DB, {
       brief,
@@ -320,12 +379,13 @@ async function handleGenerateBrief(
   if (budget.budgetExhausted || searchAllowance <= 0) {
     const fallback = await getLatestBriefForExamSubject(env.DB, exam, subject);
     if (fallback) {
+      const cleanFallback = sanitizeBriefResponse(fallback);
       return jsonResponse(
         {
-          ...fallback,
+          ...cleanFallback,
           cached: true,
           budget_exhausted: true,
-          last_updated_at: fallback.retrieved_at,
+          last_updated_at: cleanFallback.retrieved_at,
         },
         200,
         request,
@@ -333,8 +393,8 @@ async function handleGenerateBrief(
       );
     }
     return errorResponse(
-      "Daily Mindcase budget limit reached and no cached brief is available yet.",
-      "budget_cap_reached",
+      "Daily generation limit reached and no cached brief is available yet.",
+      "daily_limit_reached",
       429,
       request,
       env
@@ -344,8 +404,8 @@ async function handleGenerateBrief(
   const apiKey = env.MINDCASE_API_KEY?.trim();
   if (!apiKey || apiKey === "mk_live_replace_me") {
     return errorResponse(
-      "Mindcase API key is not configured on the Worker.",
-      "provider_not_configured",
+      "Live brief generation is temporarily unavailable.",
+      "service_unavailable",
       503,
       request,
       env
@@ -399,13 +459,84 @@ async function handleGenerateBrief(
     }
 
     const videos = await getYouTubeResourcesForExam(env.DB, exam, 4);
-    const brief = buildDeterministicBrief({
+    let brief = buildDeterministicBrief({
       exam,
       subject,
       window,
       sources: searchRes.sources,
       videos,
     });
+
+    if (isGeminiConfigured(env.GEMINI_API_KEY) && env.GEMINI_API_KEY) {
+      const geminiBudget = await getDailyGeminiBudgetStatus(
+        env.DB,
+        env,
+        utcDate
+      );
+      const allowance = Math.min(2, remainingGeminiAllowance(geminiBudget));
+      if (allowance > 0) {
+        let enrichedAny = false;
+        const updatedItems = [...brief.items];
+        for (let i = 0; i < Math.min(allowance, updatedItems.length); i++) {
+          const item = updatedItems[i];
+          try {
+            const enriched = await enrichSourceWithGemini({
+              apiKey: env.GEMINI_API_KEY,
+              model: env.GEMINI_MODEL,
+              headline: item.headline,
+              sourceText: item.what_happened,
+              publisher: item.publisher,
+              publishedAt: item.published_at,
+              targets: [{ exam, subject }],
+            });
+            const note = enriched.notesByExam[exam];
+            updatedItems[i] = {
+              ...item,
+              what_happened: enriched.summary || item.what_happened,
+              prelims_facts:
+                enriched.keyFacts.length > 0
+                  ? enriched.keyFacts
+                  : item.prelims_facts,
+              why_it_matters: note?.whyItMatters || item.why_it_matters,
+              mains_angle: note?.analyticalAngle || item.mains_angle,
+            };
+            enrichedAny = true;
+
+            await insertGeminiUsage(env.DB, {
+              id: crypto.randomUUID(),
+              model: enriched.model,
+              purpose: "live_brief_enrichment",
+              inputTokens: enriched.inputTokens,
+              outputTokens: enriched.outputTokens,
+              estimatedChargeUsd: enriched.estimatedCostUsd,
+              success: true,
+              errorMessage: null,
+              createdAt: new Date().toISOString(),
+            });
+          } catch (err) {
+            await insertGeminiUsage(env.DB, {
+              id: crypto.randomUUID(),
+              model: env.GEMINI_MODEL?.trim() || "gemini-2.5-flash",
+              purpose: "live_brief_enrichment",
+              inputTokens: 0,
+              outputTokens: 0,
+              estimatedChargeUsd: 0,
+              success: false,
+              errorMessage:
+                err instanceof Error ? err.message : "Gemini error",
+              createdAt: new Date().toISOString(),
+            }).catch(() => {});
+          }
+        }
+        if (enrichedAny) {
+          brief = {
+            ...brief,
+            items: updatedItems,
+            questions: buildQuestionsFromItems(exam, subject, updatedItems),
+          };
+        }
+      }
+    }
 
     await insertBriefWithDetails(env.DB, {
       brief,
@@ -475,6 +606,11 @@ async function handleSaveBrief(request: Request, env: Env): Promise<Response> {
   const parsed = SaveBriefRequestSchema.safeParse(rawBody);
   if (!parsed.success) {
     return errorResponse("Invalid brief_id", "validation_error", 400, request, env);
+  }
+
+  const existing = await getBriefById(env.DB, parsed.data.brief_id);
+  if (!existing) {
+    return errorResponse("Brief not found", "not_found", 404, request, env);
   }
 
   await saveBriefForSession(env.DB, {

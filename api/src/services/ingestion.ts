@@ -2,27 +2,31 @@ import { SCENARIO_B_BUDGET } from "../config/budget";
 import { EXAM_CONFIGS } from "../config/exams";
 import {
   getIngestionJobByDate,
+  insertGeminiUsage,
   insertMindcaseUsage,
   insertYouTubeResources,
   upsertIngestionJob,
   upsertSharedSourceAndContent,
 } from "../db/repositories";
-import { decodeHtmlEntities } from "../lib/html";
+import { cleanSourceText } from "../lib/html";
 import type { RedisHelper } from "../lib/redis";
 import type { ExamId, NormalizedSource } from "../types/domain";
 import type { Env } from "../types/env";
 import {
   buildExamRelevanceText,
   buildMainsAngle,
+  extractCompleteKeyFacts,
   getSyllabusTagsForExamSubject,
-  splitSentences,
 } from "./briefBuilder";
 import {
   getDailyBudgetStatus,
+  getDailyGeminiBudgetStatus,
   remainingExtractAllowance,
+  remainingGeminiAllowance,
   remainingSearchAllowance,
   remainingYouTubeAllowance,
 } from "./budget";
+import { enrichSourceWithGemini, isGeminiConfigured } from "./gemini";
 import {
   extractMindcasePages,
   searchMindcaseWeb,
@@ -332,10 +336,15 @@ export async function runSharedIngestion(
     }
 
     // 3. Persist deduplicated shared sources & many-to-many exam mappings
+    const geminiEnabled = isGeminiConfigured(env.GEMINI_API_KEY);
+    let geminiBudget = geminiEnabled
+      ? await getDailyGeminiBudgetStatus(env.DB, env, utcDate)
+      : null;
+
     for (const { source, cluster, score } of rankedCandidates) {
       let extractedSummary: string | null = null;
       let extractedFacts: string[] = [];
-      let headline = source.title;
+      let headline = cleanSourceText(source.title, { isTitle: true });
 
       if (source.extracted_json) {
         try {
@@ -344,41 +353,121 @@ export async function runSharedIngestion(
             summary?: string;
             key_facts?: string[] | string;
           };
-          if (parsed.headline) headline = decodeHtmlEntities(parsed.headline);
-          if (parsed.summary) extractedSummary = decodeHtmlEntities(parsed.summary);
+          if (parsed.headline) {
+            headline = cleanSourceText(parsed.headline, { isTitle: true });
+          }
+          if (parsed.summary) {
+            extractedSummary = cleanSourceText(parsed.summary);
+          }
           if (Array.isArray(parsed.key_facts)) {
             extractedFacts = parsed.key_facts
               .filter((f): f is string => typeof f === "string" && f.trim().length > 0)
-              .map((f) => decodeHtmlEntities(f))
-              .slice(0, 3);
+              .map((f) => cleanSourceText(f));
           }
         } catch {
           // Ignore malformed extracted JSON
         }
       }
 
-      const whatHappened =
+      let whatHappened =
         extractedSummary ||
-        source.excerpt ||
-        "Excerpt unavailable; open the primary source URL for details.";
-      const prelimsFacts =
-        extractedFacts.length > 0
-          ? extractedFacts
-          : splitSentences(whatHappened).slice(0, 2);
+        cleanSourceText(source.excerpt) ||
+        "Excerpt unavailable; open the primary source link for full details.";
+      let prelimsFacts = extractCompleteKeyFacts(whatHappened, extractedFacts);
 
-      const mappings = cluster.targetExams.map((examId) => {
-        const subject =
-          cluster.defaultSubjectByExam[examId] ??
-          EXAM_CONFIGS[examId].subjects[0];
-        return {
-          examId,
-          subject,
-          relevanceScore: score,
-          whyItMatters: buildExamRelevanceText(examId, subject),
-          mainsAngle: buildMainsAngle(examId, subject),
-          syllabusTags: getSyllabusTagsForExamSubject(examId, subject),
-        };
-      });
+      const enabledExamTargets = cluster.targetExams
+        .filter((examId) => EXAM_CONFIGS[examId].enabled)
+        .map((examId) => ({
+          exam: examId,
+          subject:
+            cluster.defaultSubjectByExam[examId] ??
+            EXAM_CONFIGS[examId].subjects[0],
+        }));
+
+      if (enabledExamTargets.length === 0) continue;
+
+      let geminiNotes: Partial<
+        Record<ExamId, { whyItMatters: string; analyticalAngle: string }>
+      > = {};
+
+      if (
+        geminiEnabled &&
+        geminiBudget &&
+        remainingGeminiAllowance(geminiBudget) > 0 &&
+        env.GEMINI_API_KEY
+      ) {
+        try {
+          const enriched = await enrichSourceWithGemini({
+            apiKey: env.GEMINI_API_KEY,
+            model: env.GEMINI_MODEL,
+            headline,
+            sourceText: whatHappened,
+            publisher: source.publisher,
+            publishedAt: source.published_at,
+            targets: enabledExamTargets,
+          });
+          if (enriched.summary) whatHappened = enriched.summary;
+          if (enriched.keyFacts.length > 0) prelimsFacts = enriched.keyFacts;
+          geminiNotes = enriched.notesByExam;
+
+          await insertGeminiUsage(env.DB, {
+            id: crypto.randomUUID(),
+            model: enriched.model,
+            purpose: "shared_ingestion_enrichment",
+            inputTokens: enriched.inputTokens,
+            outputTokens: enriched.outputTokens,
+            estimatedChargeUsd: enriched.estimatedCostUsd,
+            success: true,
+            errorMessage: null,
+            createdAt: new Date().toISOString(),
+          });
+
+          geminiBudget = {
+            ...geminiBudget,
+            requestsUsed: geminiBudget.requestsUsed + 1,
+            estimatedSpendUsd: Number(
+              (geminiBudget.estimatedSpendUsd + enriched.estimatedCostUsd).toFixed(6)
+            ),
+          };
+          geminiBudget.budgetExhausted =
+            geminiBudget.emergencyStop ||
+            geminiBudget.requestsUsed >= geminiBudget.requestsCap ||
+            geminiBudget.estimatedSpendUsd >= geminiBudget.dailyCapUsd;
+        } catch (err) {
+          await insertGeminiUsage(env.DB, {
+            id: crypto.randomUUID(),
+            model: env.GEMINI_MODEL?.trim() || "gemini-2.5-flash",
+            purpose: "shared_ingestion_enrichment",
+            inputTokens: 0,
+            outputTokens: 0,
+            estimatedChargeUsd: 0,
+            success: false,
+            errorMessage: err instanceof Error ? err.message : "Gemini error",
+            createdAt: new Date().toISOString(),
+          }).catch(() => {});
+          geminiBudget = {
+            ...geminiBudget,
+            requestsUsed: geminiBudget.requestsUsed + 1,
+          };
+          geminiBudget.budgetExhausted =
+            geminiBudget.emergencyStop ||
+            geminiBudget.requestsUsed >= geminiBudget.requestsCap ||
+            geminiBudget.estimatedSpendUsd >= geminiBudget.dailyCapUsd;
+        }
+      }
+
+      const mappings = enabledExamTargets.map(({ exam, subject }) => ({
+        examId: exam,
+        subject,
+        relevanceScore: score,
+        whyItMatters:
+          geminiNotes[exam]?.whyItMatters ||
+          buildExamRelevanceText(exam, subject),
+        mainsAngle:
+          geminiNotes[exam]?.analyticalAngle ||
+          buildMainsAngle(exam, subject),
+        syllabusTags: getSyllabusTagsForExamSubject(exam, subject),
+      }));
 
       await upsertSharedSourceAndContent(env.DB, {
         source,

@@ -1,6 +1,9 @@
 # Copy this file to api/.dev.vars for local development.
 # Never commit api/.dev.vars!
 MINDCASE_API_KEY=mk_live_replace_me
+GEMINI_API_KEY=AIza_replace_me
+GEMINI_MODEL=gemini-2.5-flash
+GEMINI_MAX_REQUESTS_DAILY=25
 UPSTASH_REDIS_REST_URL=https://replace.upstash.io
 UPSTASH_REDIS_REST_TOKEN=replace_me
 ALLOWED_ORIGIN=http://localhost:5173
