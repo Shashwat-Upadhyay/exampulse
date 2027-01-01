@@ -27,7 +27,7 @@ export function buildCorsHeaders(
   const allowedOrigin = resolveAllowedOrigin(request, env);
   const headers: Record<string, string> = {
     "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type, X-Session-Id, Authorization",
+    "Access-Control-Allow-Headers": "Content-Type, X-Session-Id",
     "Access-Control-Max-Age": "86400",
     Vary: "Origin",
   };

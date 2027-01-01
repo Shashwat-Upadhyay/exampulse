@@ -4,6 +4,7 @@ export interface ExamConfig {
   id: ExamId;
   name: string;
   subtitle: string;
+  enabled: boolean;
   subjects: string[];
   searchKeywords: string[];
   contentCategories: string[];
@@ -17,6 +18,7 @@ export const EXAM_CONFIGS: Record<ExamId, ExamConfig> = {
     id: "UPSC",
     name: "UPSC CSE",
     subtitle: "Prelims & Mains GS",
+    enabled: true,
     subjects: [
       "Economy",
       "Polity and Governance",
@@ -61,6 +63,7 @@ export const EXAM_CONFIGS: Record<ExamId, ExamConfig> = {
     id: "MPSC",
     name: "MPSC Rajyaseva",
     subtitle: "Maharashtra & GS",
+    enabled: true,
     subjects: [
       "Maharashtra Economy",
       "Maharashtra Government Schemes",
@@ -101,6 +104,7 @@ export const EXAM_CONFIGS: Record<ExamId, ExamConfig> = {
     id: "CA",
     name: "CA (ICAI)",
     subtitle: "Tax, Audit & Corporate Law",
+    enabled: false,
     subjects: [
       "ICAI announcements",
       "GST",
@@ -136,6 +140,7 @@ export const EXAM_CONFIGS: Record<ExamId, ExamConfig> = {
     id: "Banking",
     name: "Banking (IBPS/SBI)",
     subtitle: "Banking & Financial Awareness",
+    enabled: true,
     subjects: [
       "Banking Awareness",
       "Financial Awareness",
@@ -171,6 +176,7 @@ export const EXAM_CONFIGS: Record<ExamId, ExamConfig> = {
     id: "NABARD",
     name: "NABARD Grade A/B",
     subtitle: "ARD & Rural Development",
+    enabled: false,
     subjects: [
       "Agriculture",
       "Rural Development",
@@ -206,6 +212,7 @@ export const EXAM_CONFIGS: Record<ExamId, ExamConfig> = {
     id: "RBI",
     name: "RBI Grade A/B",
     subtitle: "ESI, Finance & Management",
+    enabled: false,
     subjects: [
       "RBI Notifications",
       "Monetary Policy",
@@ -241,6 +248,7 @@ export const EXAM_CONFIGS: Record<ExamId, ExamConfig> = {
     id: "CDS",
     name: "CDS (UPSC)",
     subtitle: "Defence, GS & Current Affairs",
+    enabled: false,
     subjects: [
       "Defence",
       "Military Exercises",
@@ -276,6 +284,7 @@ export const EXAM_CONFIGS: Record<ExamId, ExamConfig> = {
     id: "SSC",
     name: "SSC CGL/CHSL",
     subtitle: "Static GK & Current Affairs",
+    enabled: true,
     subjects: [
       "General Awareness",
       "Government Schemes",
@@ -311,6 +320,11 @@ export const EXAM_CONFIGS: Record<ExamId, ExamConfig> = {
 };
 
 export const EXAM_LIST = Object.values(EXAM_CONFIGS);
+export const ACTIVE_EXAM_LIST = EXAM_LIST.filter((e) => e.enabled);
+
+export function isExamEnabled(exam: ExamId): boolean {
+  return Boolean(EXAM_CONFIGS[exam]?.enabled);
+}
 
 export function getSubjectsForExam(exam: ExamId): string[] {
   return EXAM_CONFIGS[exam]?.subjects ?? [];
