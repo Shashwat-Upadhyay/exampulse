@@ -2,14 +2,22 @@ import { Moon, Sun } from "lucide-react";
 
 interface HeaderProps {
   theme: "light" | "dark";
+  activeTab: "brief" | "resources";
+  onSelectTab: (tab: "brief" | "resources") => void;
   onToggleTheme: () => void;
   onResetHome: () => void;
 }
 
-export function Header({ theme, onToggleTheme, onResetHome }: HeaderProps) {
+export function Header({
+  theme,
+  activeTab,
+  onSelectTab,
+  onToggleTheme,
+  onResetHome,
+}: HeaderProps) {
   return (
     <header className="border-b border-[var(--ep-border)] bg-[var(--ep-bg)]">
-      <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3 sm:px-6 sm:py-4">
+      <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6 sm:py-4">
         <a
           href="/"
           onClick={(e) => {
@@ -27,7 +35,38 @@ export function Header({ theme, onToggleTheme, onResetHome }: HeaderProps) {
           <span>ExamPulse</span>
         </a>
 
-        <button
+        <div className="flex items-center gap-2 sm:gap-3">
+          <nav
+            aria-label="Primary navigation"
+            className="flex items-center border border-[var(--ep-border)] bg-[var(--ep-box)]"
+          >
+            <button
+              type="button"
+              aria-current={activeTab === "brief" ? "page" : undefined}
+              onClick={() => onSelectTab("brief")}
+              className={`min-h-[44px] px-3 py-2 text-xs font-semibold transition-colors sm:px-3.5 sm:text-sm ${
+                activeTab === "brief"
+                  ? "bg-[var(--ep-accent)] text-[var(--ep-accent-text)]"
+                  : "text-[var(--ep-text)] hover:bg-[var(--ep-tint)]"
+              }`}
+            >
+              Daily Brief
+            </button>
+            <button
+              type="button"
+              aria-current={activeTab === "resources" ? "page" : undefined}
+              onClick={() => onSelectTab("resources")}
+              className={`min-h-[44px] border-l border-[var(--ep-border)] px-3 py-2 text-xs font-semibold transition-colors sm:px-3.5 sm:text-sm ${
+                activeTab === "resources"
+                  ? "bg-[var(--ep-accent)] text-[var(--ep-accent-text)]"
+                  : "text-[var(--ep-text)] hover:bg-[var(--ep-tint)]"
+              }`}
+            >
+              Resources
+            </button>
+          </nav>
+
+          <button
           type="button"
           onClick={onToggleTheme}
           aria-pressed={theme === "dark"}
@@ -48,6 +87,7 @@ export function Header({ theme, onToggleTheme, onResetHome }: HeaderProps) {
             </>
           )}
         </button>
+        </div>
       </div>
     </header>
   );

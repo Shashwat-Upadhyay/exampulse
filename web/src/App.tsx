@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { BriefResults } from "./components/BriefResults";
 import { Header } from "./components/Header";
+import { ResourcesSection } from "./components/ResourcesSection";
 import { SavedBriefsList } from "./components/SavedBriefsList";
 import { buildDemoBrief } from "./data/mockBriefs";
 import {
@@ -31,6 +32,7 @@ function writeStorage(key: string, value: string): void {
 }
 
 export default function App() {
+  const [activeTab, setActiveTab] = useState<"brief" | "resources">("brief");
   const [theme, setTheme] = useState<"light" | "dark">(() => {
     const saved = readStorage("exampulse_theme");
     if (saved === "light" || saved === "dark") return saved;
@@ -253,6 +255,7 @@ export default function App() {
 
   const handleResetHome = () => {
     abortActiveRequest();
+    setActiveTab("brief");
     setLoading(false);
     setBrief(null);
     resetActionStates();
@@ -504,6 +507,8 @@ export default function App() {
     <div className="min-h-screen bg-[var(--ep-bg)] text-[var(--ep-text)]">
       <Header
         theme={theme}
+        activeTab={activeTab}
+        onSelectTab={setActiveTab}
         onToggleTheme={() =>
           setTheme((prev) => (prev === "dark" ? "light" : "dark"))
         }
@@ -511,9 +516,13 @@ export default function App() {
       />
 
       <main className="isolate mx-auto max-w-5xl px-4 py-10 sm:px-6 sm:py-14">
-        <h1 className="text-[30px] font-bold leading-tight tracking-tight text-[var(--ep-text)]">
-          Stop scrolling. Start preparing.
-        </h1>
+        {activeTab === "resources" ? (
+          <ResourcesSection />
+        ) : (
+          <>
+            <h1 className="text-[30px] font-bold leading-tight tracking-tight text-[var(--ep-text)]">
+              Stop scrolling. Start preparing.
+            </h1>
 
         <div className="mt-8 grid grid-cols-1 items-start gap-8 md:grid-cols-[1fr_300px] lg:grid-cols-[1fr_360px]">
           <div className="space-y-7">
@@ -700,6 +709,8 @@ export default function App() {
           onFeedback={handleFeedback}
           onBackToPicker={scrollToPickerTop}
         />
+          </>
+        )}
       </main>
     </div>
   );
