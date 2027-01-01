@@ -7,6 +7,11 @@
   "triggers": {
     "crons": ["0 1 * * *"]
   },
+  "vars": {
+    "DAILY_SPEND_CAP_USD": "0.205",
+    "EMERGENCY_STOP": "false",
+    "GEMINI_MAX_REQUESTS_DAILY": "25"
+  },
   "d1_databases": [
     {
       "binding": "DB",
