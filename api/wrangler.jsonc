@@ -10,7 +10,8 @@
   "vars": {
     "DAILY_SPEND_CAP_USD": "0.205",
     "EMERGENCY_STOP": "false",
-    "GEMINI_MAX_REQUESTS_DAILY": "25"
+    "GEMINI_MAX_REQUESTS_DAILY": "25",
+    "ALLOWED_ORIGIN": "https://exampulse-2bp.pages.dev"
   },
   "d1_databases": [
     {
